@@ -684,8 +684,24 @@ func (w *Writer) LookupPlayerIdentity(ctx context.Context, guid string) (PlayerI
 	}, nil
 }
 
-func (w *Writer) IsNameReserved(ctx context.Context, rawName string, excludePlayerID int64) (bool, error) {
-	return w.store.IsNameReserved(ctx, rawName, excludePlayerID), nil
+func (w *Writer) IsNameReserved(ctx context.Context, rawName string, playerID int64, signedIn bool) (NameCheck, error) {
+	return w.checkName(ctx, rawName, playerID, signedIn), nil
+}
+
+// checkName excludes the player's own display name only when signedIn,
+// because a GUID alone can be copied along with its qkey.
+func (w *Writer) checkName(ctx context.Context, rawName string, playerID int64, signedIn bool) NameCheck {
+	var excludePlayerID int64
+	if signedIn {
+		excludePlayerID = playerID
+	}
+	if !w.store.IsNameReserved(ctx, rawName, excludePlayerID) {
+		return NameCheck{}
+	}
+	return NameCheck{
+		Reserved: true,
+		OwnName:  !signedIn && w.store.IsOwnDisplayName(ctx, rawName, playerID),
+	}
 }
 
 func (w *Writer) GetSourceProgress(ctx context.Context, source string) (SourceProgressReply, error) {
@@ -756,15 +772,9 @@ func (w *Writer) Greet(ctx context.Context, req GreetRequest) (GreetReply, error
 
 	reply.CanonicalName = pg.CleanName
 
-	// The player's own ID is excluded only when auth proved identity,
-	// because a GUID alone can be copied along with its qkey.
-	var excludePlayerID int64
-	if authedUser != nil {
-		excludePlayerID = playerID
-	}
-	if w.store.IsNameReserved(ctx, req.ClientName, excludePlayerID) {
-		reply.NameConflict = true
-	}
+	check := w.checkName(ctx, req.ClientName, playerID, authedUser != nil)
+	reply.NameConflict = check.Reserved
+	reply.OwnName = check.OwnName
 
 	stats, err := w.store.GetPlayerStatsByID(ctx, playerID, "all")
 	if err == nil && stats != nil {

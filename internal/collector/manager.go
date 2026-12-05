@@ -1027,13 +1027,7 @@ func (m *ServerManager) handleLogEvent(ctx context.Context, serverID int64, even
 			}
 
 			if wasBegan && !data.IsBot && prevCleanName != client.cleanName && client.cleanName != "UnnamedPlayer" && identity.Found {
-				var excludePlayerID int64
-				if client.trinityUserType > 0 {
-					excludePlayerID = identity.PlayerID
-				}
-				if reserved, err := m.server.IsNameReserved(ctx, data.Name, excludePlayerID); err == nil && reserved {
-					m.sendTrinityNameConflict(serverID, data.ClientID)
-				}
+				m.enforceName(ctx, serverID, data.ClientID, data.Name, identity.PlayerID, client.trinityUserType > 0)
 			}
 		}
 
@@ -1070,16 +1064,11 @@ func (m *ServerManager) handleLogEvent(ctx context.Context, serverID int64, even
 						},
 					})
 					if !client.isBot && client.cleanName != "UnnamedPlayer" {
-						var excludePlayerID int64
-						if client.trinityUserType > 0 {
-							id, err := m.server.LookupPlayerIdentity(ctx, client.guid)
-							if err == nil && id.Found {
-								excludePlayerID = id.PlayerID
-							}
+						var playerID int64
+						if id, err := m.server.LookupPlayerIdentity(ctx, client.guid); err == nil && id.Found {
+							playerID = id.PlayerID
 						}
-						if reserved, err := m.server.IsNameReserved(ctx, client.name, excludePlayerID); err == nil && reserved {
-							m.sendTrinityNameConflict(serverID, data.ClientID)
-						}
+						m.enforceName(ctx, serverID, data.ClientID, client.name, playerID, client.trinityUserType > 0)
 					}
 				} else {
 					state.openSessions[client.guid] = true
@@ -2283,7 +2272,7 @@ func (m *ServerManager) performGreet(ctx context.Context, serverID int64, client
 	}
 
 	if reply.NameConflict {
-		m.sendTrinityNameConflict(serverID, clientID)
+		m.sendTrinityNameConflict(serverID, clientID, reply.OwnName)
 	}
 
 	// When the hub says the user may rcon this server, the encrypted password
@@ -2292,26 +2281,7 @@ func (m *ServerManager) performGreet(ctx context.Context, serverID int64, client
 		m.sendRconAutoset(serverID, clientID, reply.RconStuff)
 	}
 
-	var message, cpMessage string
-	hasStats := reply.CompletedMatches > 0
-	switch {
-	case reply.Claimed && hasStats:
-		message = fmt.Sprintf("Welcome back, %s^7! K/D: ^3%.2f ^7| Matches: ^3%d ^7(^3!help ^7for commands)",
-			playerName, reply.KDRatio, reply.CompletedMatches)
-		cpMessage = fmt.Sprintf("Welcome back, %s^7!\nK/D: ^3%.2f ^7| Matches: ^3%d\n^3!help ^7for commands",
-			playerName, reply.KDRatio, reply.CompletedMatches)
-	case reply.Claimed:
-		message = fmt.Sprintf("Welcome back, %s^7! (^3!help ^7for commands)", playerName)
-		cpMessage = fmt.Sprintf("Welcome back, %s^7!\n^3!help ^7for commands", playerName)
-	case hasStats:
-		message = fmt.Sprintf("Welcome, %s^7! K/D: ^3%.2f ^7| Matches: ^3%d^7. Type ^3!claim ^7to link this identity to an account. (^3!help ^7for commands)",
-			playerName, reply.KDRatio, reply.CompletedMatches)
-		cpMessage = fmt.Sprintf("Welcome, %s^7!\nK/D: ^3%.2f ^7| Matches: ^3%d\nType ^3!claim ^7to link this identity to an account.",
-			playerName, reply.KDRatio, reply.CompletedMatches)
-	default:
-		message = fmt.Sprintf("Welcome, %s^7! Type ^3!claim ^7to link this identity to an account. (^3!help ^7for commands)", playerName)
-		cpMessage = fmt.Sprintf("Welcome, %s^7!\nType ^3!claim ^7to link this identity to an account.", playerName)
-	}
+	message, cpMessage := welcomeMessages(reply, playerName)
 
 	time.Sleep(3 * time.Second)
 	m.sendPrintSync(serverID, clientID, message)
@@ -2341,8 +2311,49 @@ func (m *ServerManager) performGreet(ctx context.Context, serverID int64, client
 
 	if reply.AuthResult == hub.AuthFailed {
 		time.Sleep(3 * time.Second)
-		m.sendPrintSync(serverID, clientID, "^1Trinity login failed. ^7Your saved login is no longer valid. Log in again from Account on the main menu.")
+		m.sendPrintSync(serverID, clientID, "^1Trinity login failed. ^7Your saved login is no longer valid. Use ^3Sign In ^7on the main menu to log in again.")
 		m.sendCenterPrint(serverID, clientID, "^1Login failed\n^7Log in again from the main menu")
+	}
+}
+
+func welcomeMessages(reply hub.GreetReply, playerName string) (message, cpMessage string) {
+	hasStats := reply.CompletedMatches > 0
+	switch {
+	case reply.OwnName:
+		message = "Welcome back! " + ownNameMessage(playerName)
+		cpMessage = fmt.Sprintf("Welcome back!\nSign in to play as %s^7\n^3Sign In ^7on the main menu", playerName)
+	case reply.Claimed && hasStats:
+		message = fmt.Sprintf("Welcome back, %s^7! K/D: ^3%.2f ^7| Matches: ^3%d ^7(^3!help ^7for commands)",
+			playerName, reply.KDRatio, reply.CompletedMatches)
+		cpMessage = fmt.Sprintf("Welcome back, %s^7!\nK/D: ^3%.2f ^7| Matches: ^3%d\n^3!help ^7for commands",
+			playerName, reply.KDRatio, reply.CompletedMatches)
+	case reply.Claimed:
+		message = fmt.Sprintf("Welcome back, %s^7! (^3!help ^7for commands)", playerName)
+		cpMessage = fmt.Sprintf("Welcome back, %s^7!\n^3!help ^7for commands", playerName)
+	case hasStats:
+		message = fmt.Sprintf("Welcome, %s^7! K/D: ^3%.2f ^7| Matches: ^3%d^7. Type ^3!claim ^7to link this identity to an account. (^3!help ^7for commands)",
+			playerName, reply.KDRatio, reply.CompletedMatches)
+		cpMessage = fmt.Sprintf("Welcome, %s^7!\nK/D: ^3%.2f ^7| Matches: ^3%d\nType ^3!claim ^7to link this identity to an account.",
+			playerName, reply.KDRatio, reply.CompletedMatches)
+	default:
+		message = fmt.Sprintf("Welcome, %s^7! Type ^3!claim ^7to link this identity to an account. (^3!help ^7for commands)", playerName)
+		cpMessage = fmt.Sprintf("Welcome, %s^7!\nType ^3!claim ^7to link this identity to an account.", playerName)
+	}
+	return message, cpMessage
+}
+
+func ownNameMessage(name string) string {
+	return fmt.Sprintf("%s^7 is your account's name. Use ^3Sign In ^7on the main menu to play under it.", name)
+}
+
+func (m *ServerManager) enforceName(ctx context.Context, serverID int64, clientID int, rawName string, playerID int64, signedIn bool) {
+	check, err := m.server.IsNameReserved(ctx, rawName, playerID, signedIn)
+	if err != nil || !check.Reserved {
+		return
+	}
+	m.sendTrinityNameConflict(serverID, clientID, check.OwnName)
+	if check.OwnName {
+		m.sendPrint(serverID, clientID, ownNameMessage(rawName))
 	}
 }
 

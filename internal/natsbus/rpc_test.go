@@ -206,3 +206,31 @@ func TestRPCIdentityRoundTrip(t *testing.T) {
 		t.Errorf("expected Found=false for unknown GUID, got %+v", missing)
 	}
 }
+
+func TestRPCIsNameReservedReportsOwnName(t *testing.T) {
+	client, store := startRPCRig(t)
+	ctx := context.Background()
+
+	id, err := client.UpsertPlayerIdentity(ctx, "guid-own", "Disco_Wookie", "Disco_Wookie", time.Now().UTC(), false)
+	if err != nil {
+		t.Fatalf("UpsertPlayerIdentity: %v", err)
+	}
+	if err := store.CreateUser(ctx, "wookie", "hash", false, &id.PlayerID); err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
+	user, err := store.GetUserByUsername(ctx, "wookie")
+	if err != nil {
+		t.Fatalf("GetUserByUsername: %v", err)
+	}
+	if err := store.AdminSetUserDisplayName(ctx, user.ID, "Disco_Wookie", "disco_wookie"); err != nil {
+		t.Fatalf("AdminSetUserDisplayName: %v", err)
+	}
+
+	got, err := client.IsNameReserved(ctx, "Disco_Wookie", id.PlayerID, false)
+	if err != nil {
+		t.Fatalf("IsNameReserved: %v", err)
+	}
+	if want := (hub.NameCheck{Reserved: true, OwnName: true}); got != want {
+		t.Errorf("IsNameReserved = %+v, want %+v", got, want)
+	}
+}

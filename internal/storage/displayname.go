@@ -79,6 +79,20 @@ func (s *Store) IsNameReserved(ctx context.Context, rawName string, excludePlaye
 	return s.IsDisplayNameTaken(ctx, cano, excludePlayerID)
 }
 
+// IsOwnDisplayName reports whether rawName is the display name of playerID's user.
+func (s *Store) IsOwnDisplayName(ctx context.Context, rawName string, playerID int64) bool {
+	cano := CanonicalizeDisplayName(rawName)
+	if cano == "" || playerID == 0 {
+		return false
+	}
+	var count int
+	err := s.db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM users
+		WHERE display_name_canonical = ? AND player_id = ?
+	`, cano, playerID).Scan(&count)
+	return err == nil && count > 0
+}
+
 // CanonicalizeDisplayName returns the form display names must be unique
 // in, so "^1Foo [VR]" and "foo" count as the same name.
 func CanonicalizeDisplayName(raw string) string {

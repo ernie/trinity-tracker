@@ -15,7 +15,7 @@ type ServerClient interface {
 	UpsertBotPlayerIdentity(ctx context.Context, name, cleanName string, ts time.Time) (PlayerIdentity, error)
 	LookupPlayerIdentity(ctx context.Context, guid string) (PlayerIdentity, error)
 
-	IsNameReserved(ctx context.Context, rawName string, excludePlayerID int64) (bool, error)
+	IsNameReserved(ctx context.Context, rawName string, playerID int64, signedIn bool) (NameCheck, error)
 
 	// GetSourceProgress returns the hub's dedup watermark for source, so
 	// a reinstalled collector starts its publisher seq above it.
@@ -70,11 +70,19 @@ type IdentityReply struct {
 }
 
 type IsNameReservedRequest struct {
-	RawName         string `json:"raw_name"`
-	ExcludePlayerID int64  `json:"exclude_player_id"`
+	RawName  string `json:"raw_name"`
+	PlayerID int64  `json:"player_id"`
+	SignedIn bool   `json:"signed_in"`
+}
+
+// NameCheck's OwnName means the name belongs to the player's own account,
+// usable once signed in.
+type NameCheck struct {
+	Reserved bool `json:"reserved"`
+	OwnName  bool `json:"own_name"`
 }
 
 type IsNameReservedReply struct {
-	Reserved bool   `json:"reserved"`
-	Error    string `json:"error,omitempty"`
+	Check NameCheck `json:"check"`
+	Error string    `json:"error,omitempty"`
 }

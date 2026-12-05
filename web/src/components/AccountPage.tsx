@@ -592,7 +592,7 @@ export function AccountPage() {
                 Set <code>cl_trinityUser</code> to your username and{" "}
                 <code>cl_trinityToken</code> to this token in your{" "}
                 <code>autoexec.cfg</code>, or log in from{" "}
-                <strong>Account</strong> on the game&rsquo;s main menu.
+                <strong>Sign In</strong> on the game&rsquo;s main menu.
               </p>
 
               {gameTokenError && (

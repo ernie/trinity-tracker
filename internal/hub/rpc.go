@@ -59,6 +59,7 @@ type GreetReply struct {
 	IsAdmin          bool       `json:"is_admin"`
 	GUIDLinked       bool       `json:"guid_linked"`
 	NameConflict     bool       `json:"name_conflict"`
+	OwnName          bool       `json:"own_name"`
 	KDRatio          float64    `json:"kd_ratio"`
 	CompletedMatches int64      `json:"completed_matches"`
 	DisplayName      string     `json:"display_name"`

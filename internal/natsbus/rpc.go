@@ -125,16 +125,16 @@ func (c *RPCClient) LookupPlayerIdentity(ctx context.Context, guid string) (hub.
 	return reply.Identity, nil
 }
 
-func (c *RPCClient) IsNameReserved(ctx context.Context, rawName string, excludePlayerID int64) (bool, error) {
-	req := hub.IsNameReservedRequest{RawName: rawName, ExcludePlayerID: excludePlayerID}
+func (c *RPCClient) IsNameReserved(ctx context.Context, rawName string, playerID int64, signedIn bool) (hub.NameCheck, error) {
+	req := hub.IsNameReservedRequest{RawName: rawName, PlayerID: playerID, SignedIn: signedIn}
 	var reply hub.IsNameReservedReply
 	if err := c.request(ctx, subjectNameReservedPrefix+c.source, req, &reply); err != nil {
-		return false, err
+		return hub.NameCheck{}, err
 	}
 	if reply.Error != "" {
-		return false, fmt.Errorf("hub.IsNameReserved: %s", reply.Error)
+		return hub.NameCheck{}, fmt.Errorf("hub.IsNameReserved: %s", reply.Error)
 	}
-	return reply.Reserved, nil
+	return reply.Check, nil
 }
 
 func (c *RPCClient) GetSourceProgress(ctx context.Context, source string) (hub.SourceProgressReply, error) {
@@ -325,8 +325,8 @@ func RegisterRPCHandlers(nc *nats.Conn, h RPCHandlers) (*RPCServer, error) {
 			log.Printf("natsbus.RPC name.reserved: bad request: %v", err)
 			return
 		}
-		reserved, err := h.IsNameReserved(context.Background(), req.RawName, req.ExcludePlayerID)
-		reply := hub.IsNameReservedReply{Reserved: reserved}
+		check, err := h.IsNameReserved(context.Background(), req.RawName, req.PlayerID, req.SignedIn)
+		reply := hub.IsNameReservedReply{Check: check}
 		if err != nil {
 			reply.Error = err.Error()
 		}

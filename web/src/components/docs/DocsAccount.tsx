@@ -94,7 +94,7 @@ export function DocsAccount() {
       <div className="about-section">
         <DocsH2 id="authentication">Log in</DocsH2>
         <p>
-          Log in from <strong>Account</strong> on the main menu; Trinity saves
+          Log in from <strong>Sign In</strong> on the main menu; Trinity saves
           the credentials to your config.
         </p>
         <p>

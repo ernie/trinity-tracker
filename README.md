@@ -576,7 +576,7 @@ over plain rcon and work either way.
 ### Encrypted rcon-autoset
 
 When an authorized user joins a managed server with a Trinity client
-that's logged in (from Account on the main menu, or with
+that's logged in (from Sign In on the main menu, or with
 `cl_trinityUser` and `cl_trinityToken`), the hub sends the client an
 encrypted copy of the server's rcon password during the Trinity
 handshake. The engine decrypts it and sets `rconPassword` for the
