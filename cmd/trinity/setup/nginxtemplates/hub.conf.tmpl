@@ -94,6 +94,14 @@ server {
         add_header Cache-Control "no-cache" always;
     }
 
+    # The demo and live player pages. no-store asks the browser to keep
+    # them out of its back/forward cache, where a frozen engine would
+    # hold its memory.
+    location ~ ^/(tv/[^/]+/[^/]+|matches/[^/]+/demo)/?$ {
+        add_header Cache-Control "no-store" always;
+        try_files /index.html =404;
+    }
+
     # SPA fallback. Real files (favicon, /flags/, /modes/, /videos/,
     # /vr/, trinity.{html,js,wasm}, etc.) keep nginx's default; browser
     # heuristic caching is fine for them.

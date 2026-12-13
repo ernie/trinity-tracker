@@ -34,6 +34,8 @@ func TestRenderHubNginxConfig_ContainsExpectedDirectives(t *testing.T) {
 		"location ~ ^/tv/[^/]+/[^/]+/stream$ {",
 		"location @spa {",
 		"rewrite ^ /index.html last;",
+		"location ~ ^/(tv/[^/]+/[^/]+|matches/[^/]+/demo)/?$ {",
+		"add_header Cache-Control \"no-store\" always;",
 		// The /q3/ pak and tvd alias the in-browser engine loads from.
 		"location ~ ^/q3/(baseq3|missionpack)/pak0\\.pk3$ {",
 		"location ~ ^/q3/(.+\\.(pk3|tvd))$ {",
